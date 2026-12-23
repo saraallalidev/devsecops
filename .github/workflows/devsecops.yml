@@ -1,0 +1,63 @@
+name: DevSecOps
+on: [push, pull_request]
+permissions:
+  contents: read
+env:
+  TRIVY: aquasec/trivy:0.69.3
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -r app/requirements.txt pytest
+      - run: python -m pytest -q
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker run --rm -v "$PWD:/src" ghcr.io/gitleaks/gitleaks:v8.24.0 dir /src --redact -v
+
+  sast:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker run --rm -v "$PWD:/src" semgrep/semgrep:1.90.0 semgrep scan --config p/python --config p/flask --error /src/app
+
+  sca-and-iac:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependencies (SCA)
+        run: docker run --rm -v "$PWD:/src" $TRIVY fs --scanners vuln --severity HIGH,CRITICAL --exit-code 1 /src/app
+      - name: Dockerfile misconfigurations (IaC)
+        run: docker run --rm -v "$PWD:/src" $TRIVY config --severity HIGH,CRITICAL --exit-code 1 /src
+
+  image:
+    needs: [test, secrets, sast, sca-and-iac]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t demo:ci .
+      - name: Scan image
+        run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock $TRIVY image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 demo:ci
+      - name: Generate SBOM
+        run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/out" $TRIVY image --format cyclonedx --output /out/sbom.json demo:ci
+      - uses: actions/upload-artifact@v4
+        with: {name: sbom, path: sbom.json}
+
+  staging-dast:
+    needs: image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy staging
+        run: docker compose up -d --build && sleep 10 && curl -f http://localhost:8000/
+      - name: OWASP ZAP baseline
+        run: |
+          mkdir zap && chmod 777 zap
+          docker run --rm --network host -v "$PWD/zap:/zap/wrk" ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://localhost:8000 -r report.html -I
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: zap-report, path: zap/report.html}
