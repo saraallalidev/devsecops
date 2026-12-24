@@ -11,6 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - run: pip install -r app/requirements.txt pytest
+      - run: pip install ruff==0.14.0 && ruff check app tests
       - run: python -m pytest -q
 
   secrets:
