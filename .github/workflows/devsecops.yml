@@ -3,32 +3,32 @@ on: [push, pull_request]
 permissions:
   contents: read
 env:
-  TRIVY: aquasec/trivy:0.69.3
+  TRIVY: aquasec/trivy:0.69.3@sha256:bcc376de8d77cfe086a917230e818dc9f8528e3c852f7b1aff648949b6258d1c
 
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - run: pip install -r app/requirements.txt pytest
       - run: python -m pytest -q
 
   secrets:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - run: docker run --rm -v "$PWD:/src" ghcr.io/gitleaks/gitleaks:v8.24.0 dir /src --redact -v
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: docker run --rm -v "$PWD:/src" ghcr.io/gitleaks/gitleaks:v8.24.0@sha256:2bcceac45179b3a91bff11a824d0fb952585b429e54fc928728b1d4d5c3e5176 dir /src --redact -v
 
   sast:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - run: docker run --rm -v "$PWD:/src" semgrep/semgrep:1.90.0 semgrep scan --config p/python --config p/flask --error /src/app
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: docker run --rm -v "$PWD:/src" semgrep/semgrep:1.90.0@sha256:7b625711ba9b6d1a543e308967b18c01b59932490a5536a06422666474bf6ee4 semgrep scan --config p/python --config p/flask --error /src/app
 
   sca-and-iac:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Dependencies (SCA)
         run: docker run --rm -v "$PWD:/src" $TRIVY fs --scanners vuln --severity HIGH,CRITICAL --exit-code 1 /src/app
       - name: Dockerfile misconfigurations (IaC)
@@ -38,27 +38,27 @@ jobs:
     needs: [test, secrets, sast, sca-and-iac]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - run: docker build -t demo:ci .
       - name: Scan image
         run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock $TRIVY image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 demo:ci
       - name: Generate SBOM
         run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/out" $TRIVY image --format cyclonedx --output /out/sbom.json demo:ci
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: {name: sbom, path: sbom.json}
 
   staging-dast:
     needs: image
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Deploy staging
         run: docker compose up -d --build && sleep 10 && curl -f http://localhost:8000/
       - name: OWASP ZAP baseline
         run: |
           mkdir zap && chmod 777 zap
-          docker run --rm --network host -v "$PWD/zap:/zap/wrk" ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://localhost:8000 -r report.html -I
-      - uses: actions/upload-artifact@v4
+          docker run --rm --network host -v "$PWD/zap:/zap/wrk" ghcr.io/zaproxy/zaproxy:stable@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c zap-baseline.py -t http://localhost:8000 -r report.html -I
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with: {name: zap-report, path: zap/report.html}
 
@@ -73,8 +73,8 @@ jobs:
     env:
       IMAGE: ghcr.io/saraallalidev/devsecops-demo
     steps:
-      - uses: actions/checkout@v4
-      - uses: sigstore/cosign-installer@v3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3
       - run: docker build -t $IMAGE:${{ github.sha }} .
       - run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock $TRIVY image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 $IMAGE:${{ github.sha }}
       - run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
