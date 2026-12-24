@@ -45,6 +45,10 @@ jobs:
       - run: docker build -t demo:ci .
       - name: Scan image
         run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock $TRIVY image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 demo:ci
+      - name: Vulnerability report for DefectDojo
+        run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/out" $TRIVY image --format json --output /out/trivy.json demo:ci
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: {name: trivy-report, path: trivy.json}
       - name: Generate SBOM
         run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/out" $TRIVY image --format cyclonedx --output /out/sbom.json demo:ci
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
