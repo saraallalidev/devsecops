@@ -1,0 +1,8 @@
+[extend]
+useDefault = true
+
+[[rules]]
+id = "demo-api-key"
+description = "Cle d'API interne au format sk_demo_"
+regex = '''sk_demo_[A-Za-z0-9]{32}'''
+keywords = ["sk_demo_"]
