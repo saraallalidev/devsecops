@@ -1,6 +1,7 @@
 services:
   web:
     build: .
+    image: demo:ci
     ports: ["8000:8000"]
     read_only: true
     tmpfs: [/tmp]
