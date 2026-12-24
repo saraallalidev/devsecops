@@ -98,3 +98,29 @@ jobs:
           echo "Image to sign: $REF"
           cosign sign --yes "$REF"
           cosign verify "$REF" --certificate-identity-regexp "^https://github.com/${{ github.repository }}/" --certificate-oidc-issuer https://token.actions.githubusercontent.com
+
+  deploy-k8s:
+    needs: staging-dast
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: {name: app-image}
+      - name: Install k3d
+        run: |
+          curl -sSLo k3d https://github.com/k3d-io/k3d/releases/download/v5.8.3/k3d-linux-amd64
+          echo "dbaa79a76ace7f4ca230a1ff41dc7d8a5036a8ad0309e9c54f9bf3836dbe853e  k3d" | sha256sum -c -
+          chmod +x k3d
+      - name: Deploy to temporary cluster
+        run: |
+          ./k3d cluster create ci --wait
+          docker load -i image.tar && docker tag demo:ci demo:v1
+          ./k3d image import demo:v1 -c ci
+          kubectl apply -f k8s/
+          kubectl -n pfa rollout status deploy/web --timeout=120s
+      - name: Smoke test
+        run: |
+          kubectl -n pfa port-forward svc/web 8080:80 &
+          sleep 5
+          curl -f http://localhost:8080/
+          kubectl -n pfa get pods
