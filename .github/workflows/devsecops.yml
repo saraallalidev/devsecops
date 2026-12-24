@@ -61,3 +61,26 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: zap-report, path: zap/report.html}
+
+  sign:
+    needs: staging-dast
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    env:
+      IMAGE: ghcr.io/saraallalidev/devsecops-demo
+    steps:
+      - uses: actions/checkout@v4
+      - uses: sigstore/cosign-installer@v3
+      - run: docker build -t $IMAGE:${{ github.sha }} .
+      - run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock $TRIVY image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 $IMAGE:${{ github.sha }}
+      - run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+      - run: docker push $IMAGE:${{ github.sha }}
+      - name: Sign and verify
+        run: |
+          REF=$(docker inspect --format='{{index .RepoDigests 0}}' $IMAGE:${{ github.sha }})
+          cosign sign --yes "$REF"
+          cosign verify "$REF" --certificate-identity-regexp "^https://github.com/${{ github.repository }}/" --certificate-oidc-issuer https://token.actions.githubusercontent.com
