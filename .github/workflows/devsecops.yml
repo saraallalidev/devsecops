@@ -90,6 +90,8 @@ jobs:
       - run: docker push $IMAGE:${{ github.sha }}
       - name: Sign and verify
         run: |
-          REF=$(docker inspect --format='{{index .RepoDigests 0}}' $IMAGE:${{ github.sha }})
+          REF=$(docker inspect --format='{{range .RepoDigests}}{{println .}}{{end}}' "$IMAGE:${{ github.sha }}" | grep -F "$IMAGE@") \
+            || { echo "No digest found for $IMAGE"; exit 1; }
+          echo "Image to sign: $REF"
           cosign sign --yes "$REF"
           cosign verify "$REF" --certificate-identity-regexp "^https://github.com/${{ github.repository }}/" --certificate-oidc-issuer https://token.actions.githubusercontent.com
