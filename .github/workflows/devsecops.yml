@@ -124,3 +124,23 @@ jobs:
           sleep 5
           curl -f http://localhost:8080/
           kubectl -n pfa get pods
+
+  vault-check:
+    needs: secrets
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read-only secret access with Vault
+        run: |
+          ROOT=$(openssl rand -hex 16)
+          echo "::add-mask::$ROOT"
+          docker run -d --name vault -e VAULT_DEV_ROOT_TOKEN_ID="$ROOT" hashicorp/vault:1.18.1@sha256:3580fa352195aa7e76449cb8fadeef6d2f90a454c38982d30cf094e9013be786
+          sleep 5
+          v() { docker exec -i -e VAULT_ADDR=http://127.0.0.1:8200 -e VAULT_TOKEN="$TOKEN" vault vault "$@"; }
+          TOKEN=$ROOT
+          v kv put secret/demo message=hello
+          echo 'path "secret/data/demo" { capabilities = ["read"] }' | v policy write ci-read -
+          TOKEN=$(v token create -policy=ci-read -ttl=5m -field=token)
+          echo "::add-mask::$TOKEN"
+          v kv get -field=message secret/demo
+          if v kv put secret/demo message=changed; then echo "Write should be refused"; exit 1; fi
+          echo "Write refused as expected"
