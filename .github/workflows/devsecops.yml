@@ -32,6 +32,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Dependencies (SCA)
         run: docker run --rm -v "$PWD:/src" $TRIVY fs --scanners vuln --severity HIGH,CRITICAL --exit-code 1 /src/app
+      - name: Terraform validate
+        run: docker run --rm -v "$PWD/terraform:/tf" -w /tf --entrypoint sh hashicorp/terraform:1.9.8@sha256:18f9986038bbaf02cf49db9c09261c778161c51dcc7fb7e355ae8938459428cd -c "terraform init -backend=false && terraform validate"
       - name: Dockerfile misconfigurations (IaC)
         run: docker run --rm -v "$PWD:/src" $TRIVY config --severity HIGH,CRITICAL --exit-code 1 /src
 
